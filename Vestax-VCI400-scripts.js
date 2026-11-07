@@ -90,7 +90,8 @@ VCI400.midiMapGlobal = function () {
         'crossFader': new this.Element(1, 0x14),
     };
     this.output = {
-
+        'vuMeterLeft': new this.Element(MIDI_CHANNEL, 0x2B),
+        'vuMeterRight': new this.Element(MIDI_CHANNEL, 0x2C),
     };
 };
 
@@ -186,7 +187,7 @@ VCI400.midiMapDecks = function (deck) {
         'transport12': new this.Element(MIDI_CHANNEL.deck, 0X26),
     };
     this.output = {
-        // Only define outputs that are not covered by input definitions.
+        'vuMeter': new this.Element(MIDI_CHANNEL.deck, 0x11),
     };
 
     this.getGroupNumber = function () {
@@ -399,7 +400,7 @@ VCI400.Master = function(midiMap) {
         inKey: `gain`
     });
 
-    this.masterGain = new components.Button({
+    this.headSplit = new components.Button({
         midiIn: [[INPUT.headSplit.noteOn, INPUT.headSplit.controlNumber],[INPUT.headSplit.noteOff, INPUT.headSplit.controlNumber]],
         midiOut: [INPUT.headSplit.noteOn, INPUT.headSplit.controlNumber],
         key: `headSplit`,
@@ -693,7 +694,16 @@ VCI400.Channel = function (midiMap) {
     const GROUP_NUMBER = midiMap.getGroupNumber();
     components.Deck.call(this, GROUP_NUMBER);
     const INPUT = midiMap.input;
-    const OUTPUT = midiMap.output
+    // const OUTPUT = midiMap.output
+
+    // this.vuMeter = function (value, group, key) {
+    //     let factor = 99;                    // green spectrum
+    //     if (value > 0.88) { factor = 104 } else     // orange spectrum
+    //     if (value > 0.999) { factor = 115 }         // red spectrum
+    //     midi.sendShortMsg(OUTPUT.vuMeter.continuesControl, OUTPUT.vuMeter.controlNumber, value * factor);
+    // };
+    // midi.sendShortMsg(OUTPUT.vuMeter.continuesControl, OUTPUT.vuMeter.controlNumber, 0);
+    // engine.makeUnbufferedConnection(`[Channel${GROUP_NUMBER}]`, "vu_meter", this.vuMeter);
 
     this.gain = new components.Pot({
         midiIn: [INPUT.trim.continuesControl, INPUT.trim.controlNumber],
