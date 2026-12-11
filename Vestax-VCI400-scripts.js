@@ -12,6 +12,7 @@ const NO_TIMER = 0;
 const NOTE_ON = 0x90;
 const NOTE_OFF = 0x80;
 const CONTINUOUS_CONTROL    = 0xB0;
+const PITCH_BEND = 0xE0;
 const ENCODER_LEFT_TURN = 0X7F;
 const ENCODER_BALANCE = 0X40;
 const ENCODER_RIGHT_TURN = 0X01;
@@ -68,6 +69,7 @@ VCI400.midiMapBase = function () {
         this.noteOn = NOTE_ON + midiIncrement;
         this.noteOff = NOTE_OFF + midiIncrement;
         this.continuesControl = CONTINUOUS_CONTROL + midiIncrement;
+        this.pitchBend = PITCH_BEND + midiIncrement;
     };
 };
 
