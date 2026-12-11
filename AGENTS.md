@@ -61,8 +61,9 @@ masters and regenerated on demand, like this file.
 
 - Layout entries are **objects, not arrays** (the VCI-400 improvement):  
 `new Element(channel, controlNumber)` exposing per-signal-class status  
-getters — `noteOn`, `noteOff`, `continuesControl` — so status bytes are  
-computed once at the layout level and components never assemble them.
+getters — `noteOn`, `noteOff`, `continuesControl`, `pitchBend` — so  
+status bytes are computed once at the layout level and components never  
+assemble them.
 - Structure: a `midiMapBase` defining the shared `Element` class and helpers,  
 specialized by factory functions (`midiMapDecks(deck)` per deck channel  
 plan, `midiMapGlobal()`), so one channel plan lives in exactly one place.  
