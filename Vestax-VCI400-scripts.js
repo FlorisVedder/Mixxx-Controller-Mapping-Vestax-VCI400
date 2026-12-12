@@ -9,9 +9,10 @@ var VCI400 = {};
 
 const NO_TIMER = 0;
 
-const NOTE_ON = 0x90;
+// MIDI 1.0 Channel Voice message classes (status byte high nibble), in spec order.
 const NOTE_OFF = 0x80;
-const CONTINUOUS_CONTROL    = 0xB0;
+const NOTE_ON = 0x90;
+const CONTROL_CHANGE = 0xB0;
 const PITCH_BEND = 0xE0;
 const ENCODER_LEFT_TURN = 0X7F;
 const ENCODER_BALANCE = 0X40;
@@ -66,9 +67,10 @@ VCI400.midiMapBase = function () {
     this.Element = function (midiChannel, controlNumber) {
         let midiIncrement = midiChannel - 1;
         this.controlNumber = controlNumber;
-        this.noteOn = NOTE_ON + midiIncrement;
+        // MIDI 1.0 Channel Voice status getters, in spec order.
         this.noteOff = NOTE_OFF + midiIncrement;
-        this.continuesControl = CONTINUOUS_CONTROL + midiIncrement;
+        this.noteOn = NOTE_ON + midiIncrement;
+        this.controlChange = CONTROL_CHANGE + midiIncrement;
         this.pitchBend = PITCH_BEND + midiIncrement;
     };
 };
@@ -358,7 +360,7 @@ VCI400.Library = function(midiMap) {
     });
 
     this.browseTurn = new components.Encoder({
-        midiIn: [INPUT.browseTurn.continuesControl, INPUT.browseTurn.controlNumber],
+        midiIn: [INPUT.browseTurn.controlChange, INPUT.browseTurn.controlNumber],
         input: function (channel, control, value) {
             let balanceResult = ENCODER_BALANCE - value;
             let param = 1
@@ -398,7 +400,7 @@ VCI400.Master = function(midiMap) {
     const INPUT = midiMap.input;
 
     this.masterGain = new components.Pot({
-        midiIn: [INPUT.master.continuesControl, INPUT.master.controlNumber],
+        midiIn: [INPUT.master.controlChange, INPUT.master.controlNumber],
         inKey: `gain`
     });
 
@@ -410,18 +412,18 @@ VCI400.Master = function(midiMap) {
     });
 
     this.headphoneGain = new components.Pot({
-        midiIn: [INPUT.miniFader.continuesControl, INPUT.miniFader.controlNumber],
+        midiIn: [INPUT.miniFader.controlChange, INPUT.miniFader.controlNumber],
         inKey: `headGain`,
         max: 64,
     });
 
     this.crossFader = new components.Pot({
-        midiIn: [INPUT.crossFader.continuesControl, INPUT.crossFader.controlNumber],
+        midiIn: [INPUT.crossFader.controlChange, INPUT.crossFader.controlNumber],
         inKey: 'crossfader',
     });
 
     this.cueMix = new components.Pot({
-        midiIn: [INPUT.cueMix.continuesControl, INPUT.cueMix.controlNumber],
+        midiIn: [INPUT.cueMix.controlChange, INPUT.cueMix.controlNumber],
         inKey: `headMix`
     });
 
@@ -446,7 +448,7 @@ VCI400.Deck = function (midiMap) {
     const INPUT = midiMap.input;
 
     this.beatjumpSize = new components.Encoder({
-        midiIn: [INPUT.encoderLeft.continuesControl, INPUT.encoderLeft.controlNumber],
+        midiIn: [INPUT.encoderLeft.controlChange, INPUT.encoderLeft.controlNumber],
         input: function (channel, control, value) {
             let currentValue = this.inGetParameter();
             let newValue = currentValue * 2;
@@ -469,7 +471,7 @@ VCI400.Deck = function (midiMap) {
     });
 
     this.beatloopSize = new components.Encoder({
-        midiIn: [INPUT.encoderRight.continuesControl, INPUT.encoderRight.controlNumber],
+        midiIn: [INPUT.encoderRight.controlChange, INPUT.encoderRight.controlNumber],
         input: function (channel, control, value) {
             let currentValue = this.inGetParameter();
             let newValue = currentValue * 2;
@@ -492,7 +494,7 @@ VCI400.Deck = function (midiMap) {
     });
 
     this.pitchFader = new components.Pot({
-        midiIn: {'msb': [INPUT.pitchMSB.continuesControl, INPUT.pitchMSB.controlNumber], 'lsb': [INPUT.pitchLSB.continuesControl, INPUT.pitchLSB.controlNumber]},
+        midiIn: {'msb': [INPUT.pitchMSB.controlChange, INPUT.pitchMSB.controlNumber], 'lsb': [INPUT.pitchLSB.controlChange, INPUT.pitchLSB.controlNumber]},
         inKey: 'rate',
     });
 
@@ -606,7 +608,7 @@ VCI400.Deck = function (midiMap) {
         wheelResolution: 2600,
         alpha: 1/8,
         group: "[Channel" + GROUP_NUMBER + "]",
-        midiIn: {'wheel': [INPUT.jogWheel.continuesControl, INPUT.jogWheel.controlNumber], 'touch': [[INPUT.jogScratch.noteOn, INPUT.jogScratch.controlNumber], [INPUT.jogScratch.noteOff, INPUT.jogScratch.controlNumber]]},
+        midiIn: {'wheel': [INPUT.jogWheel.controlChange, INPUT.jogWheel.controlNumber], 'touch': [[INPUT.jogScratch.noteOn, INPUT.jogScratch.controlNumber], [INPUT.jogScratch.noteOff, INPUT.jogScratch.controlNumber]]},
         inValueScale: function (value) {
             let factor = 0.2;
             if (engine.isScratching(this.deck)) {
@@ -702,13 +704,13 @@ VCI400.Channel = function (midiMap) {
     //     let factor = 99;                    // green spectrum
     //     if (value > 0.88) { factor = 104 } else     // orange spectrum
     //     if (value > 0.999) { factor = 115 }         // red spectrum
-    //     midi.sendShortMsg(OUTPUT.vuMeter.continuesControl, OUTPUT.vuMeter.controlNumber, value * factor);
+    //     midi.sendShortMsg(OUTPUT.vuMeter.controlChange, OUTPUT.vuMeter.controlNumber, value * factor);
     // };
-    // midi.sendShortMsg(OUTPUT.vuMeter.continuesControl, OUTPUT.vuMeter.controlNumber, 0);
+    // midi.sendShortMsg(OUTPUT.vuMeter.controlChange, OUTPUT.vuMeter.controlNumber, 0);
     // engine.makeUnbufferedConnection(`[Channel${GROUP_NUMBER}]`, "vu_meter", this.vuMeter);
 
     this.gain = new components.Pot({
-        midiIn: [INPUT.trim.continuesControl, INPUT.trim.controlNumber],
+        midiIn: [INPUT.trim.controlChange, INPUT.trim.controlNumber],
         inKey: `pregain`,
     });
 
@@ -764,7 +766,7 @@ VCI400.Channel = function (midiMap) {
     });
 
     this.filter = new components.Pot({
-        midiIn: [INPUT.filter.continuesControl, INPUT.filter.controlNumber],
+        midiIn: [INPUT.filter.controlChange, INPUT.filter.controlNumber],
         inKey: `super1`,
         group: `[QuickEffectRack1_[Channel${midiMap.getGroupNumber()}]]`,
     });
@@ -791,7 +793,7 @@ VCI400.Channel = function (midiMap) {
     });
 
     this.lineFader = new components.Pot({
-        midiIn: {'msb': [INPUT.faderMSB.continuesControl, INPUT.faderMSB.controlNumber], 'lsb': [INPUT.faderLSB.continuesControl, INPUT.faderLSB.controlNumber]},
+        midiIn: {'msb': [INPUT.faderMSB.controlChange, INPUT.faderMSB.controlNumber], 'lsb': [INPUT.faderLSB.controlChange, INPUT.faderLSB.controlNumber]},
         inKey: 'volume'
     });
 
@@ -809,17 +811,17 @@ VCI400.EqualizerRack = function (midiMap, rackNumber) {
     const INPUT = midiMap.input;
 
     this.eqHigh = new components.Pot({
-        midiIn: [INPUT.eqHi.continuesControl, INPUT.eqHi.controlNumber],
+        midiIn: [INPUT.eqHi.controlChange, INPUT.eqHi.controlNumber],
         inKey: `parameter3`
     });
 
     this.eqMid = new components.Pot({
-        midiIn: [INPUT.eqMid.continuesControl, INPUT.eqMid.controlNumber],
+        midiIn: [INPUT.eqMid.controlChange, INPUT.eqMid.controlNumber],
         inKey: `parameter2`
     });
 
     this.eqLow = new components.Pot({
-        midiIn: [INPUT.eqLow.continuesControl, INPUT.eqLow.controlNumber],
+        midiIn: [INPUT.eqLow.controlChange, INPUT.eqLow.controlNumber],
         inKey: `parameter1`
     });
 
@@ -846,7 +848,7 @@ VCI400.FX = function (midiMap) {
 
     for (let i = 1; i <= 3; i++) {
         this['param' + i]= new components.Pot({
-            midiIn: [INPUT["fxControl" + i].continuesControl, INPUT["fxControl" + i].controlNumber],
+            midiIn: [INPUT["fxControl" + i].controlChange, INPUT["fxControl" + i].controlNumber],
             inKey: 'meta',
             group: `[EffectRack1_EffectUnit${UNIT_NUMBER}_Effect${i}]`,
         });
@@ -862,7 +864,7 @@ VCI400.FX = function (midiMap) {
     }
 
     this.dryWet = new components.Encoder({
-        midiIn: [INPUT.fxControl4.continuesControl, INPUT.fxControl4.controlNumber],
+        midiIn: [INPUT.fxControl4.controlChange, INPUT.fxControl4.controlNumber],
         input: function (channel, control, value) {
             if (value === ENCODER_RIGHT_TURN) {
                 this.inSetParameter(this.inGetParameter() + STEP_SIZE);

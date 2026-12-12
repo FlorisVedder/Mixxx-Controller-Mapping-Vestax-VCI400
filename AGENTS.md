@@ -41,14 +41,18 @@ framework classes as IIFE modules inside the namespace.
 plus the PR #15491 additions (JS-side `midiIn`/`midiOut` registration). The  
 qualifier marks what the fork adds and keeps the name distinct from the  
 stock `midi-components-0.js` that Mixxx itself ships. Name confirmed  
-November 2026: lowercase `inout`. (The existing repos still carry the old  
-name `midi-components-0-FV.js` until the rename.)
+November 2026: lowercase `inout`. The rename is being  
+executed (file, XML entries and READMEs together).
 - The library is **not shipped or symlinked in the mapping repos** — each  
 repository documents a setup step: fetch the file from the PR #15491 branch  
 (mixxxdj/mixxx#15491) and place it next to the mapping scripts under the  
 name above; the mapping XML loads it before the mapping script. One  
 authoritative source (the PR), no symlink breakage on GitHub or fresh  
-clones, no per-repo drift.
+clones, no per-repo drift. The local copy is a verbatim, gitignored file:  
+always the most recent `res/controllers/midi-components-0.0.js` from the  
+PR's head branch (`FlorisVedder/mixxx-midiInput`, branch  
+`support-dynamic-binding-components`) — never edit or commit it; re-fetch  
+and replace the copy whenever the PR updates.
 - Each repository carries a `README.md` describing the controller, its  
 hardware facts and conventions (channels, control layout, LED  
 conventions, differentiations), the setup step above, tooling, license,  
@@ -61,22 +65,32 @@ masters and regenerated on demand, like this file.
 
 - Layout entries are **objects, not arrays** (the VCI-400 improvement):  
 `new Element(channel, controlNumber)` exposing per-signal-class status  
-getters — `noteOn`, `noteOff`, `continuesControl`, `pitchBend` — so  
+getters — `noteOff`, `noteOn`, `controlChange`, `pitchBend` — so  
 status bytes are computed once at the layout level and components never  
 assemble them.
 - Structure: a `midiMapBase` defining the shared `Element` class and helpers,  
-specialized by factory functions (`midiMapDecks(deck)` per deck channel  
-plan, `midiMapGlobal()`), so one channel plan lives in exactly one place.  
-A factory (`factory.getMidiMap(type, instance)`, VCI-proven) is the only  
-place map instances are built: it constructs each instance on first  
-request, caches it, and every consumer of that channel plan receives the  
-same instance (VCI: Shift, Channel and Deck share the one  
-`midiMapDecks('A')`; Master and Library share `midiMapGlobal`). Map  
-instances carry their settings-derived context (group numbers, fx unit  
-numbers). Selectors die at the construction boundary, in the factory  
-call: within-channel axes (a unit axis indexed by control number) are  
-resolved by the factory from the channel plan's indexed entries —  
-containers never navigate into a shared map.  
+then a controller base tier holding that controller's settings-derived  
+plan exactly once, plan only (DN-SC-2000: `midiMapBaseDN(instance)`:  
+side channel from the `midiChannel` setting, deck group from the  
+`blueDeck`/`redDeck` settings), specialized by concrete map types named  
+for the container family that consumes them (VCI: `midiMapDecks(deck)`  
+per deck channel plan, `midiMapGlobal()`; DN-SC-2000: `midiMapDecks`,  
+`midiMapLibrary`, `midiMapFX1`/`midiMapFX2`, per control side), so  
+one channel plan lives in exactly one place. A factory  
+(`factory.getMidiMap(type, instance)`, VCI-proven) is the only place  
+map instances are built: it constructs each instance on first request,  
+caches it, and every consumer of that channel plan receives the same  
+instance (VCI: Shift, Channel and Deck share the one `midiMapDecks('A')`;  
+Master and Library share `midiMapGlobal`). The factory's two axes split  
+by architecture: on the VCI the type axis follows the channel  
+partition; on the DN-SC-2000 the instance axis names the side (one  
+channel pair selected in hardware) and the type axis names the  
+control section, so both axes carry information. Map instances  
+carry their settings-derived context (group numbers, fx unit numbers).  
+Selectors die at the construction boundary, in the factory  
+call: within-channel axes (a unit axis) are resolved by the type  
+naming the unit (DN-SC-2000: `midiMapFX1`/`midiMapFX2`); containers  
+never navigate into a shared map.  
 - **Container topology** (settled November 2026): `init` constructs every  
 container; a container receives exactly one specialized map argument (VCI:  
 `new VCI400.FX(factory.getMidiMap('midiMapFX', 'left'))`) and does not  
@@ -97,13 +111,14 @@ hardware deviates from the controller's norm (`pflPressOnly`,
 folded into the blueprint project — staged per component group so each  
 commit stays readable, loadable, and revertable. DN first: commit 1 =  
 `midiMapBase` infrastructure + Global (infra alone would be dead code);  
-then Library; EffectUnit (first structural test: indexed unit-axis  
-entries); Deck last (jogwheel `wheel`/`touch` and pitch `msb`/`lsb`  
+then Library; EffectUnit (first structural test: per-unit map types);  
+Deck last (jogwheel `wheel`/`touch` and pitch `msb`/`lsb`  
 concentrate there — may split into two commits: flat controls first,  
 multi-signal forms second). Then AMX, porting the validated pattern.  
 Both binding forms (§4) coexist mid-migration — they never interact per  
 control — so every commit leaves the mapping loadable. Wire-neutrality  
-gate per stage: the resolved binding table must diff empty against the  
+gate per stage (command in §11 step 6): the resolved binding table must  
+diff empty against the  
 previous commit; shift on/off is smoke-tested each stage; migration  
 commits carry only migration changes (fixes ship separately). Layout  
 migration precedes the ShiftButton port (§6) so neither project's  
@@ -112,8 +127,11 @@ regressions can mask the other's.
   2026): fxUnit construction moves from Deck to `init` (VCI-style fx  
   container; `fxOn` stays in Deck by preference); shift registration for  
   the fxUnits becomes explicit on the same shift button. The  
-  wire-neutrality gate applies unchanged (same bindings, new construction  
-  site; load-time LED trigger order may shift).
+  wire-neutrality gate applies with one verified exception (rule in  
+  §11 step 6): a construction-site move changes the label column of  
+  the snapshot (the component path, e.g. `deckA.fxUnit0.*` →  
+  `fxA.fxUnit0.*`) while every wire column stays identical, and the  
+  load-time LED trigger order may shift.
 
 - **Migration sequencing — parents and children** (settled November 2026;  
   the DN case was later resolved by the topology pre-stage above): when a  
@@ -144,8 +162,10 @@ user: AMX `pflPressOnly`). **Only** when the signals genuinely route to
 different methods — not for looks; picking the array form instead silently  
 changes edge semantics. Literal (VCI-400 pitch fader, 14-bit):
   ```js
-  midiIn: {'msb': [INPUT.pitchMSB.continuesControl, INPUT.pitchMSB.controlNumber],
-           'lsb': [INPUT.pitchLSB.continuesControl, INPUT.pitchLSB.controlNumber]},
+  const options = {
+      midiIn: {'msb': [INPUT.pitchMSB.controlChange, INPUT.pitchMSB.controlNumber],
+               'lsb': [INPUT.pitchLSB.controlChange, INPUT.pitchLSB.controlNumber]},
+  };
   ```
 
 - Every LED-capable control declares `midiOut` + `outKey`.  
@@ -251,12 +271,13 @@ porting (§11).
 - Unit axes come in two hardware shapes. **Hardware unit axis** — the controls  
 exist per unit (different channels or ctrl numbers): handled at the layout  
 (§3/§7); channel-based axes are one Element map per unit on that unit's  
-channel (VCI-400: left/right FX sections, ch 13/14), ctrl-number-based axes  
-are indexed Element entries per unit (DN-SC-2000's unit axis — after its  
-layout migration, §3); all variants are bound simultaneously (§7 bind-all),  
-so the unit switch needs no script reaction. **Software unit axis** — one  
-physical section drives whichever unit is selected in software: nothing to  
-bind-all; the switching lives in the container (rebinding), not the layout.
+channel (VCI-400: left/right FX sections, ch 13/14), ctrl-number-based  
+axes are one map type per unit, distinguished by control numbers  
+(DN-SC-2000: `midiMapFX1`/`midiMapFX2`, per control side, §3); all  
+variants are bound simultaneously (§7 bind-all), so the unit switch  
+needs no script reaction. **Software unit axis** — one physical section  
+drives whichever unit is selected in software: nothing to bind-all; the  
+switching lives in the container (rebinding), not the layout.  
 - Container-side: one `components.ComponentContainer` subclass per unit,  
 constructed against explicit unit groups. This is what both current  
 mappings do (`VCI400.FX`, `DnSc2000.EffectUnit`); **neither uses the**  
@@ -270,8 +291,15 @@ with the reason recorded — it is not the default.
 - Anything hardware-configurable (e.g. MIDI channel set) or a user preference  
 (deck assignment) becomes an XML `<option>` — no hardcoding what a user can  
 set on the unit.
-- Stored values are decoupled from GUI labels (zero-based storage behind  
-human-counted labels); the script reads them via `engine.getSetting()`.
+- Setting values express the human numbering of the thing they select,  
+matching the option labels (DN `midiChannel`: the 1-based MIDI channel)  
+while labels may describe more ("1 and 2" names the pair the value  
+selects); conversion to wire/API increments happens at the layout  
+boundary, never in the stored value. The script reads values via  
+`engine.getSetting()`. Changing a setting's value semantics is a  
+deliberate behavior change: its own commit, a migration note for  
+stored values, and a regenerated baseline where the gate ships  
+(§11 step 6).
 - Settings are per-controller-entry in the GUI, so multiple units of the same  
 controller stay independent.
 
@@ -318,6 +346,14 @@ Before writing or porting a mapping:
  attribute of the `<MixxxControllerPreset …>` element in the mapping XML  
  (e.g. `2.6+` → the 2.6 manual). Point to the manual instead of restating  
  its CO semantics.
+  A reference mapping is a lead, not gospel: the reference script shows  
+  where the architecture converges, not the answer to every convention  
+  question. Read the whole target repository (mapping XML, README,  
+  tools), the sibling mappings, and the relevant external references  
+  (the MIDI specification, general coding practice) before adopting a  
+  convention (worked example: §9's 1-based setting values came from  
+  the XML option mechanism plus the MIDI channel numbering, not from  
+  copying the reference script).  
 3. Never trust code comments or comment blocks as wire facts (example: VCI-400  
  channel-comment block contradicts the Element definitions in several  
  places). The wire decides; comment claims are hypotheses.
@@ -328,10 +364,20 @@ After changing a mapping:
 
 5. Verify with `--controller-debug`: expected press/release pairs, LED lines  
  per state change, no unexpected reconnect lines.
-6. Record new hardware facts in the repository's README (hardware
+6. Run the repository's wired-in quality tooling where shipped: the  
+ wire-neutrality gate snapshot of every resolved MIDI binding  
+ (`node tools/dump-bindings.js --compare  
+ tools/<preset>-bindings-baseline.txt`) must diff empty after every  
+ change (exit 0); a differing resolved table is acceptable only in a  
+ deliberate behavior-fix commit, landing together with a regenerated  
+ baseline in that same commit. A construction-site move may change  
+ only the label column of the snapshot (the component path) while every  
+ wire column stays identical: a label-only diff is wire-neutral; triage  
+ it (confirm no wire column changed) and regenerate the baseline in that  
+ same staged commit. `npm run lint` must pass.
+7. Record new hardware facts in the repository's README (hardware
  section) — the repo carries the code, the README carries the wire facts.
  READMEs are regenerated from the knowledge masters on demand.
- facts.
 
 ## 12. Code style (cross-project section)
 
@@ -347,6 +393,9 @@ human readability first; the condition gets its own indented lines.
 - **Meaningful names**: a name states the job (`this.playButton`,  
 `this.beatJumpForward`); naming is design work, not labeling.
 - **Small functions, single responsibility**; low duplication, low coupling.
+- **Comments explain why, not what**: small and scarce (Clean Code ch. 4);  
+  intent lines and convention facts that earn their place; no journal or  
+  roadmap comments, no restating the code or this standard.
 - **Quality tooling from the start** — linter/static analysis wired into the  
 project (devDependencies, config files), not bolted on afterwards.
 - **Consistent project structure** — same layout and tooling pattern across  
@@ -356,15 +405,14 @@ a mature ecosystem's own standards are evidence too.
 
 ## 13. Current state per mapping (evidence base)
 
-
-| Axis         | AMX                     | DN-SC-2000                    | VCI-400                        |
-| ------------ | ----------------------- | ----------------------------- | ------------------------------ |
-| Layout style | arrays + `getControl`   | arrays + `getControl`         | **Element objects** ✓ standard |
-| Shift        | observer module         | shared closure, asymmetric    | shared closure, ×4 duplication |
-| Settings     | none                    | 7 options ✓ standard          | 6 options                      |
-| LED outKeys  | 0                       | 7                             | 11                             |
-| FX           | —                       | custom `EffectUnit` container | custom `FX` container          |
-| Decks/layers | layered deckMappingList | 2 layers, bind-all            | 4 decks, bind-all              |
+| Axis         | AMX                     | DN-SC-2000                                 | VCI-400                        |
+| ------------ | ----------------------- | ------------------------------------------ | ------------------------------ |
+| Layout style | arrays + `getControl`   | **Element objects** standard (migration complete) | **Element objects** standard   |
+| Shift        | observer module         | shared closure, asymmetric                 | shared closure, 4x duplication |
+| Settings     | none                    | 7 options standard                         | 6 options                      |
+| LED outKeys  | 0                       | 7                                          | 11                             |
+| FX           | —                       | custom `EffectUnit` container              | custom `FX` container          |
+| Decks/layers | layered deckMappingList | 2 layers, bind-all                         | 4 decks, bind-all              |
 
 Reference code (public repositories — agents can read the other mappings  
 online): [Akai AMX](https://github.com/FlorisVedder/Mixxx-Controller-Mapping-Akai-AMX)  
